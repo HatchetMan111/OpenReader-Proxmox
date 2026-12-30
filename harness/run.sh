@@ -455,6 +455,15 @@ cat > "$MOCKS/timedatectl" <<'EOF'
 exit 0
 EOF
 
+cat > "$MOCKS/df" <<'EOF'
+#!/usr/bin/env bash
+set -u
+HS="${HARNESS_STATE:?}"
+avail=$(cat "$HS/ct_avail_kb" 2>/dev/null || echo 8000000)
+echo "Filesystem     1K-blocks    Used Available Use% Mounted on"
+echo "/dev/loop9      20971520 4000000   ${avail}  20% /"
+EOF
+
 cat > "$MOCKS/journalctl" <<'EOF'
 #!/usr/bin/env bash
 echo "-- mock journalctl --"
@@ -612,6 +621,7 @@ reset_state() {
   : > "$HS/qm_list"
   : > "$HS/calls.log"
   : > "$HS/installed_pkgs"
+  echo "8000000" > "$HS/ct_avail_kb"
   touch "$HS/templates/debian-13-standard_13.6-1_amd64.tar.zst"
   touch "$HS/templates/debian-12-standard_12.12-1_amd64.tar.zst"
   cat > "$MK/etc/os-release" <<'OSR'
@@ -761,7 +771,7 @@ assert_out "erfolgreich installiert"
 assert_out "http://10.120.5.42:3003/"
 assert_out "CTID        : 150"
 assert_out "Anmeldung   : E-Mail admin@openreader.local / Initial-Passwort"
-assert_out "4 vCPU, 4096 MB RAM, 12 GB Disk"
+assert_out "4 vCPU, 4096 MB RAM, 20 GB Disk"
 assert_out "local-lvm (Thin-Pool"
 assert_out "Worker-Port : http://10.120.5.42:8081"
 assert_out "-- --update --id 150"
@@ -776,7 +786,7 @@ assert_fcontains "$HS/ct_150.create" "openreader"
 assert_fcontains "$HS/ct_150.create" "--hostname openreader"
 assert_fcontains "$HS/ct_150.create" "--unprivileged 1"
 assert_fcontains "$HS/ct_150.create" "--features nesting=1,keyctl=1"
-assert_fcontains "$HS/ct_150.create" "--rootfs local-lvm:12"
+assert_fcontains "$HS/ct_150.create" "--rootfs local-lvm:20"
 assert_fcontains "$HS/ct_150.create" "--memory 4096"
 assert_fcontains "$HS/ct_150.create" "--cores 4"
 assert_fcontains "$HS/ct_150.create" "--swap 2048"
@@ -853,6 +863,14 @@ reset_state
 ec=$(run_installer --non-interactive --id 150 --cores 12); assert_exit 0 "$ec"
 assert_fcontains "$ENV_MOCK" "ONNX_NUM_THREADS=8"
 
+t "Warnung bei knapper Disk (< 16 GB) und im CT (< 2 GB frei)"
+reset_state
+echo "500000" > "$HS/ct_avail_kb"
+ec=$(run_installer --non-interactive --id 150 --disk 12); assert_exit 0 "$ec"
+assert_out "Disk 12 GB ist sehr knapp"
+assert_out "WARNUNG: nur 488 MB frei auf /"
+assert_out "erfolgreich installiert"
+
 t "Version 'latest' bleibt erhalten"
 reset_state
 ec=$(run_installer --non-interactive --id 150 --version latest); assert_exit 0 "$ec"
@@ -869,7 +887,7 @@ ROWS
 ec=$(run_installer --non-interactive --id 150); assert_exit 0 "$ec"
 assert_out "Storage automatisch gewählt: local ("
 assert_out "Thin-Pool hatte nicht genug Platz/Reserve"
-assert_fcontains "$HS/ct_150.create" "--rootfs local:12"
+assert_fcontains "$HS/ct_150.create" "--rootfs local:20"
 
 t "Storage: alles zu voll → Abbruch vor pct create"
 reset_state
@@ -879,7 +897,7 @@ local             dir     active        71126168        70000000         1126168
 local-lvm     lvmthin     active       165195776       162000000         3195776   98.07%
 ROWS
 ec=$(run_installer --non-interactive --id 150); assert_exit 1 "$ec"
-assert_out "Kein Storage hat genug freien Platz für 12 GB"
+assert_out "Kein Storage hat genug freien Platz für 20 GB"
 assert_no_file "$HS/ct_150.create"
 assert_no_file "$HS/create_count"
 
@@ -891,7 +909,7 @@ local-lvm     lvmthin     active       165195776       141400000        23795776
 ROWS
 ec=$(run_installer --non-interactive --id 150 --storage local-lvm); assert_exit 0 "$ec"
 assert_out "explizit vorgegeben – Reserve-Regel"
-assert_fcontains "$HS/ct_150.create" "--rootfs local-lvm:12"
+assert_fcontains "$HS/ct_150.create" "--rootfs local-lvm:20"
 
 t "Storage: explizit zu klein / unbekannt"
 reset_state

@@ -76,7 +76,7 @@ CT_IP=""
 CTID=""
 CPU=4
 RAM=4096
-DISK=12
+DISK=20
 SWAP=2048
 BRIDGE="vmbr0"
 UNPRIV=1
@@ -832,6 +832,8 @@ if ! command -v docker >/dev/null 2>&1; then
 else
   echo ">>> Docker bereits vorhanden: $(docker --version 2>/dev/null || echo unbekannt)"
 fi
+apt-get clean >/dev/null 2>&1 || true
+rm -rf /var/lib/apt/lists/* 2>/dev/null || true
 
 dpkg -s docker-ce >/dev/null 2>&1 || { echo "docker-ce ist nach der Installation nicht registriert." >&2; exit 1; }
 apt-get check >/dev/null
@@ -870,6 +872,11 @@ for n in 1 2 3; do
   sleep 10
 done
 [ "$pulled" -eq 1 ] || { echo "docker compose pull fehlgeschlagen – Images nicht erreichbar (GHCR)." >&2; exit 1; }
+avail_kb=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
+if [ "${avail_kb:-0}" -lt 2097152 ]; then
+  echo ">>> WARNUNG: nur $(( ${avail_kb:-0} / 1024 )) MB frei auf / – die Images brauchen ~11 GB, Modelle/Dokumente kommen dazu." >&2
+  echo "    Empfehlung: mit --disk 20 neu anlegen oder im CT vergrößern (pct resize <ID> rootfs +8G)." >&2
+fi
 echo ">>> Images bereit"
 SCRIPT
 }
@@ -1315,6 +1322,9 @@ main() {
   ONNX_THREADS="$CPU"
   if (( ONNX_THREADS > 8 )); then ONNX_THREADS=8; fi
 
+  if (( DISK < 16 )); then
+    msg_warn "Disk ${DISK} GB ist sehr knapp: Die Docker-Images belegen allein ~10,4 GB; empfohlen sind 20 GB (minimum 16 GB)."
+  fi
   select_storage
   select_template
   create_container

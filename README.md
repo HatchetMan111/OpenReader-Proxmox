@@ -52,11 +52,11 @@ APP_PASSWORD='DeinSicheresPasswort16+' bash -c "$(wget --no-cache --no-cookies -
 
 | Lastprofil | vCPU | RAM | Disk | Hinweis |
 |---|---|---|---|---|
-| Standard (empfohlen) | 4 | 4096 MB | 12–16 GB | OpenReader-Image ~724 MB + Kokoro-CPU-Image ~1,44 GB (komprimiert) + Modelle/Dokumente/Audio; gut für Einzel-/Familiennutzung |
-| Knapp | 2 | 3072 MB | 12 GB | Kokoro/ONNX langsamer; für erste Tests und kleine Dokumente |
-| Komfort | 4–6 | 6144–8192 MB | 24 GB+ | Viele große PDFs, Audiobook-Export, mehrere parallele Nutzer |
+| Standard (empfohlen) | 4 | 4096 MB | 20 GB | Gemessen: Images entpackt ~10,4 GB (OpenReader 2,61 GB + Kokoro-CPU 7,79 GB) + OS/Docker ~1,5 GB; 20 GB lässt ~7–8 GB für Modelle, Dokumente, Audio |
+| Knapp | 2 | 3072 MB | 16 GB | Kokoro/ONNX langsamer; nur für wenige kleine Dokumente (12 GB lief im Test auf 99 % voll) |
+| Komfort | 4–6 | 6144–8192 MB | 24–32 GB+ | Viele große PDFs, Audiobook-Export, mehrere parallele Nutzer |
 
-Default: **4 vCPU, 4096 MB RAM, 2048 MB Swap, 12 GB Disk**, unprivileged, `onboot: 1`, DHCP auf `vmbr0`, Web-Port **3003**, Worker-Port **8081**. Storage: automatisch (Thin-Pool zuerst, aber nur mit 25 %/min. 5 GB Reserve; sonst `dir`/`lvm` mit genug Platz; sonst Abbruch vor `pct create`). Beide Ports müssen vom Browser aus erreichbar sein (`3003` UI, `8081` Audio-Streams).
+Default: **4 vCPU, 4096 MB RAM, 2048 MB Swap, 20 GB Disk**, unprivileged, `onboot: 1`, DHCP auf `vmbr0`, Web-Port **3003**, Worker-Port **8081**. Storage: automatisch (Thin-Pool zuerst, aber nur mit 25 %/min. 5 GB Reserve; sonst `dir`/`lvm` mit genug Platz; sonst Abbruch vor `pct create`). Beide Ports müssen vom Browser aus erreichbar sein (`3003` UI, `8081` Audio-Streams).
 
 ### Optionen
 
@@ -65,7 +65,7 @@ Default: **4 vCPU, 4096 MB RAM, 2048 MB Swap, 12 GB Disk**, unprivileged, `onboo
 | `--id ID` | Container-ID | `pvesh get /cluster/nextid` (CT- und VM-IDs beachtet) |
 | `--storage NAME` | Storage für rootfs | automatisch (Thin-Pool mit Reserve zuerst) |
 | `--template-storage S` | Template-Storage | `local` |
-| `--disk GB` | Root-Disk | `12` |
+| `--disk GB` | Root-Disk (Minimum sinnvoll: 16 GB) | `20` |
 | `--cores N` | vCPUs | `4` |
 | `--memory MB` | RAM | `4096` |
 | `--swap MB` | Swap | `2048` |
@@ -138,7 +138,7 @@ Beim Update werden `.env` und `docker-compose.yml` als `.bak` gesichert, `AUTH_S
 - **Erst Admin, dann Passwort ändern:** Der Bootstrap-Admin ist erst nach dem ersten Passwortwechsel in Settings → Account ein vollwertiger Admin (Admin-Tab erscheint). Bis dahin ist nur Lesen/Bibliothek möglich; das Passwort muss mindestens 16 Zeichen lang sein.
 - **DHCP-IP-Wechsel:** `BASE_URL` und `COMPUTE_WORKER_PUBLIC_URL` zeigen auf die CT-IP. Bei DHCP-Wechsel Auth-Origin/Audio kaputt → `--update` ausführen (passt IPv4-basierte URLs automatisch an) oder statische IP (`--ip`) verwenden. Bei eigener Domain Änderungen manuell in `/opt/openreader/.env` + `pct exec <id> -- systemctl restart openreader`.
 - **Kein Zugriff auf Kokoro/SeaweedFS von außen:** `8880`/`8333` sind nur im Compose-Netz; das ist Absicht (Kokoro hat keine Auth). Für Debug: `pct exec <id> -- docker compose -f /opt/openreader/docker-compose.yml exec kokoro-tts curl -sf http://127.0.0.1:8880/v1/audio/voices`.
-- **Speicher/Modelle:** Der erste PDF-/Whisper-Job lädt ONNX-Modelle nach; ohne Internet schlägt er fehl. Kokoro-CPU ist auf 2 Kernen deutlich langsamer als auf 4. Disk wächst mit Dokumenten/Audiobooks; 12 GB ist die Untergrenze, 16–24 GB empfohlen.
+- **Speicher/Modelle:** Die Docker-Images belegen entpackt ~10,4 GB (OpenReader 2,61 GB + Kokoro-CPU 7,79 GB). Der erste PDF-/Whisper-Job lädt zusätzlich ONNX-Modelle von HuggingFace nach; ohne Internet schlägt er fehl. Kokoro-CPU ist auf 2 Kernen deutlich langsamer als auf 4. Disk wächst mit Dokumenten/Audiobooks; **20 GB Default, 16 GB Untergrenze** – der Installer warnt bei < 16 GB und wenn nach dem Pull < 2 GB frei sind (`pct resize <ID> rootfs +8G` vergrößert im Betrieb).
 - **Storage-Reserve:** Der Installer legt den CT nicht auf einem Thin-Pool an, wenn danach weniger als 25 % (min. 5 GB) frei blieben. Enger Host: `--storage` bewusst wählen + Platz schaffen.
 - **Ports:** `8081` muss vom Browser erreichbar sein, sonst bleibt Playback stumm (Worker liefert das Audio). Reverse Proxy muss beide Ports/Domains durchreichen; HTTPS für beide.
 - **Update-Schleife:** Wenn das GitHub-Release-Tag noch kein GHCR-Image hat, schlägt `docker compose pull` fehl; `--version` auf den vorherigen Tag setzen.
