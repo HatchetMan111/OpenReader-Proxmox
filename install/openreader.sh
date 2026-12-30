@@ -1212,7 +1212,7 @@ uninstall_script() {
     [[ "$answer" =~ ^[jJyY]$ ]] || { msg_info "Abgebrochen."; exit 0; }
   fi
   if container_running; then
-    pct stop "$CTID" --timeout 60 || true
+    pct stop "$CTID" || true
   fi
   pct destroy "$CTID" --purge
   msg_ok "Container ${CTID} (${APP_NAME}) entfernt."
@@ -1282,7 +1282,7 @@ main() {
       fi
       local forced_id="$CTID"
       if container_running; then
-        pct stop "$CTID" --timeout 60 2>/dev/null || true
+        pct stop "$CTID" 2>/dev/null || true
       fi
       pct destroy "$CTID" --purge
       msg_ok "Alter Container ${forced_id} entfernt – Neuinstallation folgt."
