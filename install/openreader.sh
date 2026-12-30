@@ -934,7 +934,7 @@ verify() {
     ok=0
   fi
 
-  for ((i = 1; i <= 150; i++)); do
+  for ((i = 1; i <= 450; i++)); do
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://${CT_IP}:${APP_PORT}/" 2>/dev/null || true)
     case "$code" in
       200|301|302|307|308) http_ok=1; break ;;
@@ -944,7 +944,7 @@ verify() {
   if (( http_ok )); then
     msg_ok "Web-UI antwortet: http://${CT_IP}:${APP_PORT}/ → HTTP ${code}"
   else
-    msg_err "Web-UI antwortet nach 300 s nicht auf Port ${APP_PORT} (letzter HTTP-Code: ${code:-000})."
+    msg_err "Web-UI antwortet nach 900 s nicht auf Port ${APP_PORT} (letzter HTTP-Code: ${code:-000})."
     ok=0
   fi
 
@@ -965,7 +965,7 @@ verify() {
     fi
   fi
 
-  for ((i = 1; i <= 90; i++)); do
+  for ((i = 1; i <= 150; i++)); do
     wcode=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
       "http://${CT_IP}:${WORKER_PORT}/health/live" 2>/dev/null || true)
     [[ "$wcode" == "200" ]] && { worker_ok=1; break; }
@@ -974,7 +974,7 @@ verify() {
   if (( worker_ok )); then
     msg_ok "Compute-Worker antwortet: http://${CT_IP}:${WORKER_PORT}/health/live → HTTP 200"
   else
-    msg_err "Compute-Worker antwortet nach 180 s nicht auf Port ${WORKER_PORT} (letzter HTTP-Code: ${wcode:-000})."
+    msg_err "Compute-Worker antwortet nach 300 s nicht auf Port ${WORKER_PORT} (letzter HTTP-Code: ${wcode:-000})."
     ok=0
   fi
 

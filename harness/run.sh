@@ -1212,13 +1212,13 @@ t "HTTP-Check kaputt → Fehler"
 reset_state
 touch "$HS/http_fail"
 ec=$(run_installer --non-interactive --id 150); assert_exit 1 "$ec"
-assert_out "Web-UI antwortet nach 300 s nicht auf Port 3003"
+assert_out "Web-UI antwortet nach 900 s nicht auf Port 3003"
 
 t "Worker-Check kaputt → Fehler"
 reset_state
 touch "$HS/worker_fail"
 ec=$(run_installer --non-interactive --id 150); assert_exit 1 "$ec"
-assert_out "Compute-Worker antwortet nach 180 s nicht auf Port 8081"
+assert_out "Compute-Worker antwortet nach 300 s nicht auf Port 8081"
 
 t "apt-Fehler im CT → Fehlerkette"
 reset_state
