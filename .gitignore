@@ -1,0 +1,6 @@
+*.log
+.env
+__pycache__/
+*.pyc
+docs/.DS_Store
+harness/.cache/
