@@ -163,7 +163,7 @@ Vor der Installation ein **Backup/Snapshot** der bestehenden CTs/VMs bzw. der PV
 ```bash
 bash -n install/openreader.sh
 shellcheck -S warning install/openreader.sh harness/run.sh
-bash harness/run.sh          # Mock-PVE-Harness: Host- + Inner-Mocks, ~290 Assertions
+bash harness/run.sh          # Mock-PVE-Harness: Host- + Inner-Mocks, 293 Assertions
 python3 harness/ui_check.py  # Playwright: Mobile/Desktop/PWA/Offline gegen laufende Instanz
 ```
 
@@ -171,4 +171,22 @@ Der Installer unterstützt `--update`, `--status`, `--uninstall [--yes]`, `--for
 
 ## Live-Nachweis
 
-_Wird nach dem Live-Test auf ProxSmartHome mit Datum, CT-ID, IP, Exit-Codes, Reboot-/Update-Ergebnis, UI-/PWA-/Offline-Check und Vorschaubild ergänzt._
+**Real auf Proxmox VE 9.1.1 getestet (2026-12-30, ProxSmartHome 10.120.1.11):**
+
+- **Frischer Install über den veröffentlichten One-Liner** (`https://raw.githubusercontent.com/HatchetMan111/OpenReader-Proxmox/main/install/openreader.sh`, Commit `64f49b9`, Aufruf `-- --non-interactive --id 126`): **Exit 0**
+  - Storage-Auto-Wahl: `local` (Thin-Pool `local-lvm` lehnte korrekt ab, weil die Reserve nicht erfüllt war), Template `debian-13-standard_13.6-1_amd64`, CT **126** `openreader` @ **10.120.1.114:3003** (Worker `:8081`), `unprivileged: 1`, `onboot: 1`, `features: nesting=1,keyctl=1`
+  - `systemctl is-active openreader` = `active`; `GET /` = **200**; `GET /manifest.json` = **200** (OpenReader); Worker `GET /health/live` = **200**; `POST /api/auth/sign-in/email` mit dem Installer-Passwort = **200**
+  - Images: `ghcr.io/richardr1126/openreader:v5.8.1` (2,61 GB) + `ghcr.io/remsky/kokoro-fastapi-cpu:v0.2.4` (7,79 GB), zusammen ~10,4 GB
+- **Disk-Fund & Fix:** Mit dem ursprünglichen Default 12 GB lief der CT auf **99 %** voll (11 GB belegt, 123 MB frei). Konsequenz: Default auf **20 GB** erhöht, apt-Cache-Bereinigung sowie Warnungen bei `< 16 GB` Disk bzw. `< 2 GB` frei im CT eingebaut; der Live-CT wurde per `pct resize 126 rootfs +4G` auf **16 GB** vergrößert (danach 11 GB belegt, 4,0 GB frei).
+- **Reboot-Test** (`pct reboot 126`): CT wieder `running`, Service `active`, `GET /` = 200, Worker = 200, IP unverändert `10.120.1.114`, `onboot: 1`. Hinweis: Auf dem stark ausgelasteten Testhost (Load Average 40–70, ~30 laufende CTs auf 4 Kernen) brauchte der Start nach Reboot mehrere Minuten; der fest eingebaute 90-s-Worker-Readiness-Timeout des Upstreams führte zu 2 Container-Restarts (Docker `restart: unless-stopped`), danach war der Stack gesund. Auf normaler Last startet der Stack in ~1–2 min.
+- **Update-Test** (veröffentlichter One-Liner `-- --update --id 126`, zuletzt mit Commit `5c726ed`): **Exit 0**, Version `v5.8.1 → v5.8.1` (aktuellstes Release), **Konfigurations-Hash unverändert** (`763ffec37362…` vor/nach), `.env.bak`/`docker-compose.yml.bak` angelegt, Daten-Marker (`data/live-test-marker.txt`) erhalten, Service/UI/Worker wieder grün.
+- **Funktionstest TTS:** Fiktiven Demo-Text (`Die Reise zur Lichtung`, 1,7 KB, TXT) per UI hochgeladen (1 Item, Sprache `de`), Reader `/html/<id>` geöffnet, Wiedergabe gestartet: Kokoro meldet `POST /v1/audio/speech` = **200**, Player zeigt `Playing | 0:12 / ~2:11 | 90% ahead` mit Wort-Highlighting. Auf dem ausgelasteten Host schlug der Default-Segment-Timeout (30 s) zunächst mit `TtsProviderFailedError: … timed out after 30000ms` fehl → `COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS=180000` in die Compose-Datei (Commit `5c726ed`) und per `--update` ausgerollt; danach lief die Wiedergabe (im Test bis 1:13 beobachtet).
+- **UI-Check** (`harness/ui_check.py`, Playwright/Chromium per SSH-Tunnel mit Host-Resolver gegen die Live-Instanz): **65 grün, 0 Probleme, 55 Upstream-Hinweise**
+  - Login über `/signin` (E-Mail + Passwort) OK; Privacy-Consent-Dialog beim ersten Login bestätigt
+  - Mobile **320/360/375/390/414/430 px** + Tablet/Desktop **768/1024/1280/1440/1920 px**: kein horizontaler Overflow, `scrollX=0`, keine Überläufer; `/app`-Inputs ≥ 16 px
+  - Settings (`/app/settings`) 1440/390 px und Login (`/signin`) 1440/390/320 px ohne Overflow; Upstream-Hinweise: Login-/Settings-Inputs 12–14 px, Touch-Ziele 16–39 px, kleinere Icon-Buttons (nicht durch Installer änderbar)
+  - Browser-Konsole/Netzwerk: keine unerwarteten Fehler/404; mit „Decline Non-Essential“ **0 externe Requests** von 102 (alle an `10.120.1.114:3003`/`:8081`)
+- **PWA/Offline:** `/manifest.json` (200, `application/manifest+json`; `name`/`short_name` = OpenReader, `display: standalone`), Icons 192×192 + 512×512 maskierbar (200, korrekte naturalWidth), `apple-touch-icon` 180×180, `viewport-fit=cover`. Upstream fehlen `start_url`, `theme_color`, `background_color`, `theme-color`-Meta und ein Service Worker (`/sw.js` = 404). **Offline: online-only** – Reload ohne Netz schlägt erwartungsgemäß fehl; keine Fake-Daten. Volle Installierbarkeit nur über HTTPS-Reverse-Proxy (LAN-HTTP ist kein Secure Context).
+- **Vorschaubilder:** `docs/preview.png` (1440×900) und `docs/preview-mobile.png` (390×844) – echte Live-UI im Reader mit dem fiktiven Demo-Text „Die Reise zur Lichtung“, Wort-Highlighting und Kokoro-Player; keine echten Personendaten.
+- **Daten nach Test:** Der fiktive Demo-Text liegt als Beispiel-Dokument in der Live-Instanz; Admin `admin@openreader.local` (Initial-Passwort nur im Installer-Log, nicht im Repo).
+- **Tests im Repo:** `bash -n`, `shellcheck -S warning` clean; Mock-Harness **293/293 Assertions grün**.
