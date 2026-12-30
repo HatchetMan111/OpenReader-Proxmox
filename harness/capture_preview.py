@@ -19,6 +19,7 @@ EMAIL = os.environ.get("ADMIN_EMAIL", "admin@openreader.local")
 PASS = os.environ.get("ADMIN_PASSWORD", "")
 OUT_DIR = os.environ.get("OUT_DIR", "docs")
 TARGET_PATH = os.environ.get("TARGET_PATH", "/app")
+PLAY = os.environ.get("PLAY", "0") == "1"
 
 
 def optimize(path: str) -> None:
@@ -36,7 +37,10 @@ def main() -> int:
     desktop = os.path.join(OUT_DIR, "preview.png")
     mobile = os.path.join(OUT_DIR, "preview-mobile.png")
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
+        args = ["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"]
+        if os.environ.get("CHROME_HOST_RESOLVER_RULES"):
+            args.append("--host-resolver-rules=" + os.environ["CHROME_HOST_RESOLVER_RULES"])
+        browser = pw.chromium.launch(args=args)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US")
         page = ctx.new_page()
         page.goto(BASE + "/signin", wait_until="domcontentloaded", timeout=30000)
@@ -44,9 +48,32 @@ def main() -> int:
         page.fill('input[type="password"]', PASS)
         page.click('button[type="submit"]')
         page.wait_for_url("**/app**", timeout=25000)
-        page.wait_for_timeout(3500)
+        page.wait_for_timeout(2500)
+        # Privacy-Consent (erster Login) falls vorhanden
+        dlg = page.query_selector("dialog[open]")
+        if dlg and "Privacy" in (dlg.inner_text() or ""):
+            cb = dlg.query_selector('[data-testid="privacy-agree-checkbox"], #privacy-agree')
+            if cb:
+                cb.click(); page.wait_for_timeout(300)
+            cont = dlg.query_selector('[data-testid="privacy-continue-button"], button:has-text("Continue")')
+            if cont:
+                cont.click(); page.wait_for_timeout(800)
+        page.wait_for_timeout(1500)
         page.goto(BASE + TARGET_PATH, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(3500)
+        decl = page.query_selector('button:has-text("Decline Non-Essential")')
+        if decl:
+            decl.click(); page.wait_for_timeout(500)
+        if PLAY:
+            btn = page.query_selector('button[aria-label="Play"]')
+            if btn:
+                btn.click()
+                for _ in range(18):
+                    page.wait_for_timeout(2500)
+                    txt = page.inner_text("body")[-160:]
+                    if "Preparing audio" not in txt and "Loading" not in txt and "Error" not in txt:
+                        break
+                page.wait_for_timeout(1000)
         page.evaluate("() => { window.scrollTo(0, 1); window.scrollTo(0, 0); }")
         page.wait_for_timeout(500)
         page.screenshot(path=desktop, full_page=False)

@@ -34,6 +34,8 @@ MOBILE_WIDTHS = [320, 360, 375, 390, 414, 430]
 DESKTOP_WIDTHS = [768, 1024, 1280, 1440, 1920]
 HEIGHT = 900
 CHROME_ARGS = ["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"]
+if os.environ.get("CHROME_HOST_RESOLVER_RULES"):
+    CHROME_ARGS.append("--host-resolver-rules=" + os.environ["CHROME_HOST_RESOLVER_RULES"])
 
 PASSED = 0
 ISSUES: list[str] = []
@@ -130,6 +132,28 @@ def make_ctx(browser, width: int, mobile: bool, storage_state: str | None):
     return browser.new_context(**kwargs)
 
 
+def accept_consent(page) -> None:
+    """Privacy-Consent-Dialog (erster Login) akzeptieren, falls vorhanden."""
+    dlg = page.query_selector("dialog[open]")
+    if dlg and "Privacy" in (dlg.inner_text() or ""):
+        cb = dlg.query_selector('[data-testid="privacy-agree-checkbox"], #privacy-agree')
+        if cb:
+            cb.click()
+            page.wait_for_timeout(300)
+        cont = dlg.query_selector('[data-testid="privacy-continue-button"], button:has-text("Continue")')
+        if cont:
+            cont.click()
+            page.wait_for_timeout(800)
+
+
+def decline_analytics(page) -> None:
+    """Cookie-Banner: nur essenzielle Cookies (keine Analytics), falls sichtbar."""
+    btn = page.query_selector('button:has-text("Decline Non-Essential")')
+    if btn:
+        btn.click()
+        page.wait_for_timeout(400)
+
+
 def shot(page, name: str) -> None:
     if not SHOTS:
         return
@@ -151,6 +175,7 @@ def login_via_ui(browser, state_path: str) -> None:
         body = page.inner_text("body")[:200].replace("\n", " | ")
         raise SystemExit(f"Login über UI fehlgeschlagen (URL={page.url}): {body!r}")
     page.wait_for_timeout(2500)
+    accept_consent(page)
     ctx.storage_state(path=state_path)
     ctx.close()
     pass  # Login zählt als bestanden; das eigentliche Ergebnis prüft der Aufrufer
@@ -276,9 +301,9 @@ def check_offline(browser, state_path: str) -> None:
     page = ctx.new_page()
     page.goto(BASE + "/app", wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(2500)
-    sw = page.evaluate("() => ('serviceWorker' in navigator) ? navigator.serviceWorker.controller : 'unsupported'")
-    if sw:
-        upstream(f"Offline: unerwartet Service Worker aktiv ({sw})")
+    sw = page.evaluate("() => ('serviceWorker' in navigator) ? (navigator.serviceWorker.controller ? 'active' : 'none') : 'unsupported'")
+    if sw == 'active':
+        upstream("Offline: Service Worker aktiv (unerwartet für Upstream)")
     ctx.set_offline(True)
     failed = False
     try:
@@ -315,6 +340,8 @@ def main() -> int:
                 page.on("response", lambda r: console_errors.append(f"HTTP {r.status} {r.url[:100]}") if r.status >= 400 else None)
                 page.goto(BASE + "/app", wait_until="domcontentloaded", timeout=30000)
                 page.wait_for_timeout(3000)
+                accept_consent(page)
+                decline_analytics(page)
                 check_layout(page, f"Desktop {w}px /app", False)
                 if w == 1440:
                     shot(page, "app-1440.png")
@@ -329,6 +356,8 @@ def main() -> int:
                 page = ctx.new_page()
                 page.goto(BASE + "/app", wait_until="domcontentloaded", timeout=30000)
                 page.wait_for_timeout(2500)
+                accept_consent(page)
+                decline_analytics(page)
                 check_layout(page, f"Mobile {w}px /app", True)
                 if w == 390:
                     shot(page, "app-390.png")

@@ -811,6 +811,7 @@ assert_fcontains "$COMPOSE_MOCK" "ghcr.io/remsky/kokoro-fastapi-cpu:v0.2.4"
 assert_fcontains "$COMPOSE_MOCK" '${APP_PORT}:3003'
 assert_fcontains "$COMPOSE_MOCK" '${WORKER_PORT}:8081'
 assert_fcontains "$COMPOSE_MOCK" './data:/app/docstore'
+assert_fcontains "$COMPOSE_MOCK" 'COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS: "180000"'
 assert_fcontains "$COMPOSE_MOCK" '"defaultTtsProvider": "kokoro"'
 assert_fcontains "$COMPOSE_MOCK" '"signupPolicy": "closed"'
 assert_fcontains "$COMPOSE_MOCK" '"baseUrl": "http://kokoro-tts:8880/v1"'
